@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Geld senden — kleines Spiel</title>
+  <script src="https://cdn.jsdelivr.net/npm/emailjs-com@3/dist/email.min.js"></script>
+  <style>
+    :root{--bg:#0f1724;--card:#0b1220;--accent:#06b6d4;--muted:#94a3b8;--glass: rgba(255,255,255,0.03)}
+    *{box-sizing:border-box}
+    body{font-family:Inter,system-ui,Segoe UI,Roboto,Helvetica,Arial;min-height:100vh;margin:0;background:linear-gradient(180deg,#071022 0%, #0b1220 100%);color:#e6eef6;display:flex;align-items:center;justify-content:center;padding:24px}
+    .card{width:100%;max-width:760px;background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));border-radius:12px;padding:22px;box-shadow:0 8px 30px rgba(2,6,23,0.6);border:1px solid rgba(255,255,255,0.03)}
+    h1{margin:0 0 6px;font-size:20px}
+    p.lead{margin:0 0 18px;color:var(--muted)}
+    form{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+    .full{grid-column:1/-1}
+    label{font-size:13px;color:var(--muted);display:block;margin-bottom:6px}
+    input[type=text], input[type=email], input[type=number], textarea, select{width:100%;padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:var(--glass);color:inherit;font-size:15px}
+    textarea{min-height:84px;resize:vertical}
+    .controls{display:flex;gap:8px;align-items:center}
+    button{background:linear-gradient(90deg,var(--accent),#7c3aed);border:none;padding:10px 14px;border-radius:10px;color:#021026;font-weight:700;cursor:pointer}
+    button.ghost{background:transparent;border:1px solid rgba(255,255,255,0.06);color:var(--muted)}
+    .meta{font-size:13px;color:var(--muted);margin-top:10px}
+    .log{margin-top:14px;padding:12px;border-radius:8px;background:rgba(255,255,255,0.02);font-size:14px}
+    .row{display:flex;gap:8px}
+    .hint{font-size:12px;color:#a8e3ee;margin-top:8px}
+    .error{color:#ffb4b4}
+    @media(max-width:680px){form{grid-template-columns:1fr} .full{grid-column:auto}}
+  </style>
+</head>
+<body>
+  <main class="card">
+    <h1>Geld senden — kleines Spiel</h1>
+    <p class="lead">Trage einen Betrag und eine Empfänger‑E‑Mail ein. Du kannst die E‑Mail im lokalen Mailprogramm öffnen oder direkt über EmailJS verschicken.</p>
+
+    <form id="sendForm" autocomplete="off">
+      <div>
+        <label for="amount">Betrag</label>
+        <div class="row">
+          <input id="amount" name="amount" type="number" step="0.01" min="0" placeholder="z. B. 12.50" required />
+          <select id="currency" name="currency" aria-label="Währung">
+            <option value="EUR">EUR</option>
+            <option value="USD">USD</option>
+            <option value="GBP">GBP</option>
+            <option value="CHF">CHF</option>
+          </select>
+        </div>
+      </div>
+
+      <div>
+        <label for="toEmail">Empfänger E‑Mail</label>
+        <input id="toEmail" name="toEmail" type="email" placeholder="name@beispiel.de" required />
+      </div>
+
+      <div class="full">
+        <label for="message">Nachricht (optional)</label>
+        <textarea id="message" name="message" placeholder="Kurztext, z.B. 'Hier sind die 20 € für Pizza'..."></textarea>
+      </div>
+
+      <div class="full controls">
+        <button id="mailtoBtn" type="button">Per Mailprogramm öffnen</button>
+        <button id="emailjsBtn" type="button">Per EmailJS senden</button>
+        <button id="simulateBtn" type="button" class="ghost">Senden simulieren</button>
+        <div style="margin-left:auto;display:flex;gap:8px">
+          <button id="resetBtn" type="reset" class="ghost">Zurücksetzen</button>
+        </div>
+      </div>
+
+      <div class="full meta">Hinweis: EmailJS benötigt einen Account und IDs (Service, Template, Public Key). Mailprogramm öffnet nur dein lokales Mailprogramm.</div>
+    </form>
+
+    <div id="log" class="log" aria-live="polite">Ready — gib einen Betrag und eine E‑Mail ein.</div>
+  </main>
+
+  <script>
+    emailjs.init('YOUR_PUBLIC_KEY'); // Hier deinen Public Key eintragen
+
+    const form = document.getElementById('sendForm');
+    const amountInput = document.getElementById('amount');
+    const currency = document.getElementById('currency');
+    const toEmail = document.getElementById('toEmail');
+    const message = document.getElementById('message');
+    const mailtoBtn = document.getElementById('mailtoBtn');
+    const emailjsBtn = document.getElementById('emailjsBtn');
+    const simulateBtn = document.getElementById('simulateBtn');
+    const log = document.getElementById('log');
+
+    function formatMoney(v){
+      return Number(v).toLocaleString('de-DE', {minimumFractionDigits:2, maximumFractionDigits:2});
+    }
+
+    function validate(){
+      const amt = Number(amountInput.value);
+      if (!toEmail.value) return {ok:false, reason:'Bitte Empfänger-E‑Mail angeben.'};
+      if (isNaN(amt) || amt <= 0) return {ok:false, reason:'Bitte einen Betrag größer als 0 eingeben.'};
+      return {ok:true, amount:amt};
+    }
+
+    mailtoBtn.addEventListener('click', ()=>{
+      const v = validate();
+      if(!v.ok){ log.innerHTML = `<span class="error">Fehler: ${v.reason}</span>`; return; }
+      const text = message.value.trim();
+      const subject = encodeURIComponent(`Zahlung ${formatMoney(v.amount)} ${currency.value}`);
+      const bodyLines = [`Hallo,`, '', `ich schicke dir ${formatMoney(v.amount)} ${currency.value}.`];
+      if(text) bodyLines.push('', text);
+      bodyLines.push('', 'Viele Grüße');
+      const body = encodeURIComponent(bodyLines.join('\n'));
+      const mailto = `mailto:${encodeURIComponent(toEmail.value)}?subject=${subject}&body=${body}`;
+      log.innerHTML = `Öffne Mailprogramm für <strong>${toEmail.value}</strong> — Betrag: <strong>${formatMoney(v.amount)} ${currency.value}</strong>.`;
+      window.location.href = mailto;
+    });
+
+    emailjsBtn.addEventListener('click', ()=>{
+      const v = validate();
+      if(!v.ok){ log.innerHTML = `<span class="error">Fehler: ${v.reason}</span>`; return; }
+      const templateParams = {
+        to_email: toEmail.value,
+        amount: formatMoney(v.amount),
+        currency: currency.value,
+        message: message.value || '',
+      };
+      emailjs.send('YOUR_SERVICE_ID','YOUR_TEMPLATE_ID', templateParams)
+        .then(()=>{ log.innerHTML = `✅ E-Mail erfolgreich gesendet an <strong>${toEmail.value}</strong> — Betrag: <strong>${formatMoney(v.amount)} ${currency.value}</strong>.`; })
+        .catch(err=>{ log.innerHTML = `<span class="error">Fehler beim Senden: ${err}</span>`; });
+    });
+
+    simulateBtn.addEventListener('click', ()=>{
+      const v = validate();
+      if(!v.ok){ log.innerHTML = `<span class="error">Fehler: ${v.reason}</span>`; return; }
+      const accepted = Math.random() < 0.7;
+      const amountStr = `${formatMoney(v.amount)} ${currency.value}`;
+      const timestamp = new Date().toLocaleString();
+      if(accepted){
+        log.innerHTML = `Senden simuliert: <strong>${amountStr}</strong> an <strong>${toEmail.value}</strong> — Status: ✅ angenommen (${timestamp}).`;
+      } else {
+        log.innerHTML = `Senden simuliert: <strong>${amountStr}</strong> an <strong>${toEmail.value}</strong> — Status: ❌ abgelehnt (${timestamp}).`;
+      }
+    });
+
+    form.addEventListener('submit', (e)=>{ e.preventDefault(); });
+    amountInput.addEventListener('keydown', (e)=>{ if(e.key === 'Enter'){ e.preventDefault(); toEmail.focus(); } });
+  </script>
+</body>
+</html>
